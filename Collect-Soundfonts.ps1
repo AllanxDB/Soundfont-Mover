@@ -1,6 +1,6 @@
 ﻿# FL Soundfont Collector
 # Scans all fixed drives for .sf2 files and moves or copies them
-# into a folder named "FL Soundfonts" on the current user's Desktop
+# into a folder named "FL Soundfonts" on the current user's Desktop.
 
 Add-Type -AssemblyName System.Windows.Forms
 
@@ -11,7 +11,7 @@ $logFile = Join-Path $destination "Soundfont_Collector_Log.txt"
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 
 $choice = [System.Windows.Forms.MessageBox]::Show(
-    "Choose Yes to MOVE all .sf2 files`nChoose No to COPY them instead`n`nMoving files may cause programs that use their original locations to lose track of them",
+    "Choose Yes to MOVE all .sf2 files.`nChoose No to COPY them instead.`n`nMoving files may cause programs that use their original locations to lose track of them.",
     "FL Soundfont Collector",
     [System.Windows.Forms.MessageBoxButtons]::YesNoCancel,
     [System.Windows.Forms.MessageBoxIcon]::Warning
