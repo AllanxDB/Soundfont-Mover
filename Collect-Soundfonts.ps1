@@ -1,17 +1,22 @@
-﻿# FL Soundfont Collector
-# Scans all fixed drives for .sf2 files and moves or copies them
-# into a folder named "FL Soundfonts" on the current user's Desktop.
+# FL Soundfont Collector
+# Scans all fixed drives for .sf2 files and moves or copies them into:
+# Desktop\FL Soundfonts\<Original Folder Name>\
+#
+# Example:
+# C:\Users\Allan\Downloads\SoundfontFolder\Piano.sf2
+# becomes:
+# Desktop\FL Soundfonts\SoundfontFolder\Piano.sf2
 
 Add-Type -AssemblyName System.Windows.Forms
 
 $desktop = [Environment]::GetFolderPath("Desktop")
-$destination = Join-Path $desktop "FL Soundfonts"
-$logFile = Join-Path $destination "Soundfont_Collector_Log.txt"
+$destinationRoot = Join-Path $desktop "FL Soundfonts"
+$logFile = Join-Path $destinationRoot "Soundfont_Collector_Log.txt"
 
-New-Item -ItemType Directory -Path $destination -Force | Out-Null
+New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
 
 $choice = [System.Windows.Forms.MessageBox]::Show(
-    "Choose Yes to MOVE all .sf2 files.`nChoose No to COPY them instead.`n`nMoving files may cause programs that use their original locations to lose track of them.",
+    "Choose Yes to MOVE all .sf2 files.`nChoose No to COPY them instead.`n`nFiles will be grouped by the name of the folder they were found in.`n`nMoving files may cause programs that use their original locations to lose track of them.",
     "FL Soundfont Collector",
     [System.Windows.Forms.MessageBoxButtons]::YesNoCancel,
     [System.Windows.Forms.MessageBoxIcon]::Warning
@@ -26,8 +31,32 @@ $mode = if ($choice -eq [System.Windows.Forms.DialogResult]::Yes) { "Move" } els
 "FL Soundfont Collector Log" | Set-Content -Path $logFile
 "Started: $(Get-Date)" | Add-Content -Path $logFile
 "Mode: $mode" | Add-Content -Path $logFile
-"Destination: $destination" | Add-Content -Path $logFile
+"Destination: $destinationRoot" | Add-Content -Path $logFile
+"Folder layout: FL Soundfonts\<Original Parent Folder Name>\<Soundfont File>" | Add-Content -Path $logFile
 "" | Add-Content -Path $logFile
+
+function Get-SafeFolderName {
+    param(
+        [string]$FolderName,
+        [string]$FallbackName
+    )
+
+    if ([string]::IsNullOrWhiteSpace($FolderName)) {
+        $FolderName = $FallbackName
+    }
+
+    foreach ($invalidChar in [System.IO.Path]::GetInvalidFileNameChars()) {
+        $FolderName = $FolderName.Replace($invalidChar, "_")
+    }
+
+    $FolderName = $FolderName.Trim().TrimEnd(".")
+
+    if ([string]::IsNullOrWhiteSpace($FolderName)) {
+        return $FallbackName
+    }
+
+    return $FolderName
+}
 
 function Get-UniqueDestinationPath {
     param(
@@ -77,13 +106,24 @@ foreach ($drive in $drives) {
     foreach ($file in $files) {
         $totalFound++
 
-        # Do not process files that are already in the destination folder.
-        if ($file.FullName.StartsWith($destination, [System.StringComparison]::OrdinalIgnoreCase)) {
+        # Do not process files already inside FL Soundfonts.
+        if ($file.FullName.StartsWith($destinationRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
             $totalSkipped++
             continue
         }
 
-        $targetPath = Get-UniqueDestinationPath -Folder $destination -FileName $file.Name
+        # Keep only the immediate parent folder name, not the full original path.
+        $parentFolderName = Split-Path -Path $file.DirectoryName -Leaf
+
+        # Files placed directly in a drive root use a readable fallback folder.
+        $driveLetter = $file.PSDrive.Name
+        $fallbackFolderName = "Drive_$driveLetter"
+        $safeParentFolderName = Get-SafeFolderName -FolderName $parentFolderName -FallbackName $fallbackFolderName
+
+        $destinationFolder = Join-Path $destinationRoot $safeParentFolderName
+        New-Item -ItemType Directory -Path $destinationFolder -Force | Out-Null
+
+        $targetPath = Get-UniqueDestinationPath -Folder $destinationFolder -FileName $file.Name
 
         try {
             if ($mode -eq "Move") {
@@ -121,8 +161,9 @@ Skipped: $totalSkipped
 Errors: $totalErrors
 
 Folder:
-$destination
+$destinationRoot
 
+Soundfonts were grouped by their original parent folder names.
 A detailed log was saved inside the folder.
 "@
 
@@ -133,4 +174,4 @@ A detailed log was saved inside the folder.
     [System.Windows.Forms.MessageBoxIcon]::Information
 ) | Out-Null
 
-Start-Process explorer.exe $destination
+Start-Process explorer.exe $destinationRoot
